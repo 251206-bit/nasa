@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NASA Space Explorer</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* 테마별 변수 */
+        :root[data-theme="dark"] {
+            --bg-color: #05070a;
+            --card-bg: rgba(22, 27, 34, 0.85);
+            --tab-border: #30363d;
+            --text-color: #e6edf3;
+            --text-muted: #8b949e;
+            --accent-color: #58a6ff;
+            --danger-color: #ff4d4d;
+            --star-opacity: 1;
+        }
+
+        :root[data-theme="light"] {
+            --bg-color: #f0f2f5;
+            --card-bg: rgba(255, 255, 255, 0.9);
+            --tab-border: #d0d7de;
+            --text-color: #1f2328;
+            --text-muted: #656d76;
+            --accent-color: #0969da;
+            --danger-color: #cf222e;
+            --star-opacity: 0; /* 라이트모드에선 별을 숨김 */
+        }
+
+        /* 우주 배경 레이어 */
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            min-height: 100vh;
+            overflow-x: hidden;
+            transition: background 0.5s ease;
+            position: relative;
+        }
+
+        /* CSS로 만든 별 배경 */
+        body::before {
+            content: "";
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: 
+                radial-gradient(1px 1px at 20px 30px, #fff, rgba(0,0,0,0)),
+                radial-gradient(1px 1px at 40px 70px, #fff, rgba(0,0,0,0)),
+                radial-gradient(2px 2px at 50px 160px, #ddd, rgba(0,0,0,0)),
+                radial-gradient(1px 1px at 90px 40px, #fff, rgba(0,0,0,0)),
+                radial-gradient(2px 2px at 130px 80px, #fff, rgba(0,0,0,0));
+            background-size: 200px 200px;
+            opacity: var(--star-opacity);
+            z-index: -1;
+            transition: opacity 0.5s ease;
+        }
+
+        .container { max-width: 900px; margin: 0 auto; padding: 20px; position: relative; z-index: 1; }
+
+        header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 30px; padding-bottom: 10px; border-bottom: 1px solid var(--tab-border);
+        }
+
+        .theme-toggle-btn, .chart-toggle-btn, .hd-btn {
+            background: var(--card-bg);
+            color: var(--text-color);
+            border: 1px solid var(--tab-border);
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            backdrop-filter: blur(5px);
+            transition: 0.3s;
+        }
+
+        .theme-toggle-btn:hover, .chart-toggle-btn:hover { background: var(--accent-color); color: white; }
+
+        /* 탭 스타일 */
+        .tabs { display: flex; gap: 15px; margin-bottom: 25px; }
+        .tab-btn {
+            background: none; border: none; color: var(--text-muted);
+            padding: 10px 5px; cursor: pointer; font-size: 1.1rem;
+            border-bottom: 3px solid transparent; transition: 0.3s;
+        }
+        .tab-btn.active { color: var(--accent-color); border-bottom-color: var(--accent-color); font-weight: bold; }
+
+        /* 콘텐츠 영역 */
+        .content-section { display: none; animation: slideUp 0.4s ease-out; }
+        .content-section.active { display: block; }
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        .card {
+            background: var(--card-bg);
+            padding: 25px;
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+            border: 1px solid var(--tab-border);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            margin-bottom: 20px;
+        }
+
+        img, iframe { width: 100%; border-radius: 10px; margin: 15px 0; border: none; max-height: 550px; object-fit: contain; }
+
+        .neo-item {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 15px; margin-bottom: 10px; border-radius: 10px;
+            border-left: 4px solid var(--tab-border);
+        }
+        .neo-item.hazardous { border-left-color: var(--danger-color); background: rgba(255, 77, 77, 0.1); }
+        .badge { background: var(--danger-color); color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.8rem; }
+
+        #chart-wrapper { display: none; margin-top: 20px; }
+        input[type="date"] { padding: 8px; border-radius: 5px; border: 1px solid var(--tab-border); background: var(--card-bg); color: var(--text-color); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1 style="letter-spacing: -1px;">✨ NASA Explorer</h1>
+        <button class="theme-toggle-btn" onclick="toggleTheme()" id="theme-toggle">☀️ Light Mode</button>
+    </header>
+
+    <div class="tabs">
+        <button class="tab-btn active" onclick="openTab('apod')">오늘의 우주사진</button>
+        <button class="tab-btn" onclick="openTab('neo')">근접 소행성</button>
+    </div>
+
+    <section id="apod" class="content-section active">
+        <div style="margin-bottom:20px">
+            <input type="date" id="date-picker" onchange="fetchAPOD(this.value)">
+        </div>
+        <div id="apod-result" class="card"></div>
+    </section>
+
+    <section id="neo" class="content-section">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h2 style="margin:0">Near-Earth Objects</h2>
+            <button class="chart-toggle-btn" onclick="toggleChart()">📊 차트 보기</button>
+        </div>
+        
+        <div id="chart-wrapper" class="card">
+            <canvas id="neoChart"></canvas>
+        </div>
+
+        <div id="neo-result"></div>
+    </section>
+</div>
+
+<script>
+    const API_KEY = 'R1iiVPP8bZO4f3BOytjcyG4KiHvePfuNly6tshRh';
+    const today = new Date().toISOString().split('T')[0];
+    let myChart = null;
+
+    // 테마 설정
+    function setTheme(theme) {
+        document.documentElement.setAttribute('data-theme', theme);
+        localStorage.setItem('theme', theme);
+        const btn = document.getElementById('theme-toggle');
+        btn.innerHTML = theme === 'dark' ? '☀️ Light Mode' : '🌙 Dark Mode';
+        if(myChart) updateChartTheme(theme);
+    }
+
+    function toggleTheme() {
+        const newTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        setTheme(newTheme);
+    }
+
+    function openTab(tabName) {
+        document.querySelectorAll('.content-section').forEach(sec => sec.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        document.getElementById(tabName).classList.add('active');
+        event.currentTarget.classList.add('active');
+    }
+
+    // APOD
+    async function fetchAPOD(date) {
+        const res = await fetch(`https://api.nasa.gov/planetary/apod?api_key=${API_KEY}&date=${date}`);
+        const data = await res.json();
+        document.getElementById('apod-result').innerHTML = `
+            <h2 style="margin-top:0">${data.title}</h2>
+            <p style="color:var(--text-muted)">${data.date}</p>
+            ${data.media_type === 'image' ? `<img src="${data.url}">` : `<iframe src="${data.url}" height="400"></iframe>`}
+            <p style="line-height:1.7">${data.explanation}</p>
+            ${data.hdurl ? `<a href="${data.hdurl}" target="_blank" class="hd-btn" style="text-decoration:none">High Res View</a>` : ''}
+        `;
+    }
+
+    // NEO
+    async function fetchNEO() {
+        const res = await fetch(`https://api.nasa.gov/neo/rest/v1/feed?start_date=${today}&api_key=${API_KEY}`);
+        const data = await res.json();
+        const asteroids = data.near_earth_objects[today];
+        
+        const neoDiv = document.getElementById('neo-result');
+        neoDiv.innerHTML = '';
+        
+        asteroids.forEach(neo => {
+            const isHazard = neo.is_potentially_hazardous_asteroid;
+            const dist = parseFloat(neo.close_approach_data[0].miss_distance.kilometers).toLocaleString();
+            neoDiv.innerHTML += `
+                <div class="neo-item ${isHazard ? 'hazardous' : ''}">
+                    <div style="display:flex; justify-content:space-between">
+                        <strong>${neo.name}</strong>
+                        ${isHazard ? '<span class="badge">DANGER</span>' : ''}
+                    </div>
+                    <div style="font-size:0.9rem; margin-top:8px; color:var(--text-muted)">
+                        거리: ${dist} km | 속도: ${parseFloat(neo.close_approach_data[0].relative_velocity.kilometers_per_hour).toLocaleString()} km/h
+                    </div>
+                </div>`;
+        });
+        initChart(asteroids);
+    }
+
+    function initChart(asteroids) {
+        const ctx = document.getElementById('neoChart').getContext('2d');
+        myChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: asteroids.map(a => a.name),
+                datasets: [{
+                    label: '지구와의 거리 (km)',
+                    data: asteroids.map(a => parseFloat(a.close_approach_data[0].miss_distance.kilometers)),
+                    backgroundColor: asteroids.map(a => a.is_potentially_hazardous_asteroid ? '#ff4d4d' : '#58a6ff'),
+                    borderRadius: 5
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: { ticks: { color: '#8b949e' }, grid: { color: 'rgba(255,255,255,0.1)' } },
+                    x: { ticks: { color: '#8b949e', display: false } }
+                }
+            }
+        });
+    }
+
+    function toggleChart() {
+        const wrapper = document.getElementById('chart-wrapper');
+        wrapper.style.display = (wrapper.style.display === 'block') ? 'none' : 'block';
+    }
+
+    function updateChartTheme(theme) {
+        const color = theme === 'dark' ? '#8b949e' : '#656d76';
+        myChart.options.scales.y.ticks.color = color;
+        myChart.update();
+    }
+
+    window.onload = () => {
+        setTheme(localStorage.getItem('theme') || 'dark');
+        document.getElementById('date-picker').value = today;
+        fetchAPOD(today);
+        fetchNEO();
+    };
+</script>
+</body>
+</html>
